@@ -1,0 +1,10 @@
+node_modules/
+coverage/
+.env
+.env.*
+*.log
+
+# Claude Code: per-session work files and personal local settings
+.claude/work/
+.claude/settings.local.json
+dist/
