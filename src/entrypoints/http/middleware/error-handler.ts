@@ -1,17 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
-import { DomainError, type DomainErrorKind } from '../../../domain/errors.js';
-
-const STATUS_BY_KIND: Record<DomainErrorKind, number> = {
-  not_found: 404,
-  validation: 400,
-  conflict: 409,
-  unavailable: 503,
-};
-
-const MESSAGE_BY_CLIENT_STATUS: Record<number, string> = {
-  413: 'The request body is too large.',
-  415: "The request body's character encoding is not supported.",
-};
+import { DomainError } from '../../../domain/errors.js';
+import { BODY_ERRORS_BY_STATUS, errorWording, INTERNAL_ERROR, MALFORMED_JSON, UNREADABLE_REQUEST } from '../wording.js';
 
 function isMalformedJson(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { type?: unknown }).type === 'entity.parse.failed';
@@ -31,20 +20,26 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     return;
   }
   if (err instanceof DomainError) {
-    res.status(STATUS_BY_KIND[err.kind]).json({ error: { message: err.message } });
+    const wording = errorWording(err);
+    if (wording === undefined) {
+      console.error({ name: err.name, reason: err.reason, message: err.message });
+      res.status(500).json({ error: INTERNAL_ERROR });
+      return;
+    }
+    const { status, ...body } = wording;
+    res.status(status).json({ error: body });
     return;
   }
   if (isMalformedJson(err)) {
-    res.status(400).json({ error: { message: 'The request body is not valid JSON.' } });
+    res.status(400).json({ error: MALFORMED_JSON });
     return;
   }
   const clientStatus = exposedClientStatus(err);
   if (clientStatus !== undefined) {
-    const message = MESSAGE_BY_CLIENT_STATUS[clientStatus] ?? 'The request could not be read.';
-    res.status(clientStatus).json({ error: { message } });
+    res.status(clientStatus).json({ error: BODY_ERRORS_BY_STATUS[clientStatus] ?? UNREADABLE_REQUEST });
     return;
   }
   const { name, message, stack } = err instanceof Error ? err : new Error(String(err));
   console.error({ name, message, stack });
-  res.status(500).json({ error: { message: 'Something went wrong. Please try again later.' } });
+  res.status(500).json({ error: INTERNAL_ERROR });
 };
