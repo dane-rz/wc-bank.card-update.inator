@@ -2,7 +2,7 @@
 
 Backend for WC Bank card lock/unlock and spending controls, built against a CMS stub. Node.js and Express; in-memory storage; no UI.
 
-## Rules that come from the brief
+## Rules derived from the brief
 
 - **Never tell the customer something untrue.** A change is reported as applied only after the CMS reports it APPLIED. Until then the response says the change is requested or pending.
 - **A CMS timeout means the outcome is unknown, not failed.** The CMS may have accepted the change. Resolve it by reading CMS state, not by assuming either way or blindly resending.

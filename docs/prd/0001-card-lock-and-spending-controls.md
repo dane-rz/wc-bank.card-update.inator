@@ -3,10 +3,10 @@ id: PRD-0001
 title: Card Lock/Unlock and Spending Controls
 status: Approved
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-28
 links:
   source:
-  related: []
+  related: [RFC-0004]
   supersedes:
   superseded_by:
 ---
@@ -19,9 +19,9 @@ A WC Bank customer can view, lock/unlock, and change spending controls on a card
 ## Problem
 WC Bank retail customers hold one or more credit or debit cards in the bank's mobile app. The brief presents lock/unlock and spending controls as new features, which suggests that customers cannot today stop a misplaced card from being used through the app, or limit where or how a card is used (online, overseas, at ATMs, or above a set amount per transaction).
 
-The difficulty is that the Cards Management System (CMS), the bank's system of record for card status, controls and limits, is run by a third-party vendor and is slow and not always reliable. Each call takes 1 to 3 seconds, the CMS occasionally times out with no response (the stub uses about 1 in 10 calls), and an accepted change can take up to 60 seconds to take effect on card transactions. If the app tells a customer their card is locked before the CMS has actually applied the lock, the customer believes they are protected when they are not. The bank's quality expectations require that what the customer sees matches what the bank's systems will actually do.
+The difficulty is that the Cards Management System (CMS), the bank's system of record for card status, controls and limits, is run by a third-party vendor and is slow and not always reliable. A call typically takes 1 to 3 seconds and occasionally times out with no response; the CMS stub in this build makes every call take 1 to 3 seconds and lets about 1 in 10 calls time out. An accepted change can take up to 60 seconds to take effect on card transactions. If the app tells a customer their card is locked before the CMS has actually applied the lock, the customer believes they are protected when they are not. The bank's quality expectations require that what the customer sees matches what the bank's systems will actually do.
 
-This work is the squad's first story, due in the bank's monthly release at the end of Cycle 3 (about six weeks from the start of Cycle 1).
+This work is the squad's first story. The bank wants the first features in its monthly release at the end of Cycle 3 (about six weeks from the start of Cycle 1).
 
 Source brief: "Software Engineer — Practical Exam — WC Bank Cards" (Appendices A to D).
 
@@ -31,11 +31,11 @@ Source brief: "Software Engineer — Practical Exam — WC Bank Cards" (Appendic
 - A customer can turn online, overseas and ATM transactions on or off per card and set a per-transaction limit in Philippine pesos.
 - The customer is never told a change is in effect until the CMS confirms it, and is never told a change failed when its outcome is unknown.
 - When something goes wrong, the customer gets an understandable message and nothing is changed silently.
-- Existing Cards journeys, which are shared with the Cards Tribe, keep working.
+- Existing Cards journeys keep working, including the Cards screens and APIs shared with the Cards Tribe.
 
 ## Non-goals
-- Virtual Card (request a virtual card and view its full number, expiry and CVV). The brief requires sensitive card details to be shown "only to the right customer, at the right moment", which needs its own security design. Likely needs, not stated in the brief: step-up verification at the moment of reveal, and no logging or caching of those details.
-- Installment Conversion (convert an eligible past credit card purchase into monthly installments). The brief does not yet define which purchases are eligible or what the "available terms" are. A likely need, not stated in the brief: interest disclosure.
+- Virtual Card (request a virtual card and view its card number, expiry and CVV). The brief scopes this first story to card lock/unlock and spending controls. Beyond that, the brief requires sensitive card details to be shown "only to the right customer, at the right moment", which needs its own security design. Likely needs, not stated in the brief: step-up verification at the moment of reveal, and no logging or caching of those details.
+- Installment Conversion (convert an eligible past credit card purchase into monthly installments). The brief scopes this first story to card lock/unlock and spending controls. Beyond that, the brief does not yet define which purchases are eligible or what the "available terms" are. A likely need, not stated in the brief: interest disclosure.
 - Notifying customers by push or SMS when a change applies. Notifications are owned by another bank team.
 - Any user interface. This work is the backend service only.
 - Integration with the real CMS. This build talks to a CMS stub that behaves as the brief describes.
@@ -51,7 +51,7 @@ Source brief: "Software Engineer — Practical Exam — WC Bank Cards" (Appendic
 ## Assumptions
 The brief leaves these points open. This build and its CMS stub follow them until the related open questions are answered.
 
-- A-1 (dependency): The CMS blocks new transactions on a locked card regardless of its spending controls. This service does not block transactions itself, so its tests cannot show this.
+- A-1 (dependency): The CMS enforces a lock and the confirmed spending controls on transactions. It blocks new transactions on a locked card regardless of its spending controls, and it blocks transactions that a confirmed control disallows: online, overseas or ATM use that is turned off, or an amount above the per-transaction limit. This service does not block transactions itself, so its tests cannot show either.
 - A-2: A card can have a *bank-side status*, a state set by the bank rather than the customer, such as blocked, expired or canceled. The customer cannot change such a card, and the stub models these statuses.
 - A-3: Locking a card that is already locked, or unlocking a card that is already unlocked, is treated as a request already satisfied, not as an error. Repeating a lock or an unlock that is already pending is treated as a request already in progress, also not an error.
 - A-4: The CMS accepts spending-controls changes while a card is locked and keeps them through the lock, so they are active once the card is unlocked; unlocking returns the card to its controls as last set.
@@ -110,10 +110,10 @@ Bank-side statuses (assumption A-2)
 Non-functional
 - NFR-1: Every card request is limited to cards owned by the authenticated customer making it.
 - NFR-2: Responses and logs show card numbers only in masked form.
-- NFR-3: The CMS's own card reference never appears in any response; customers and API consumers refer to cards only by the app's card ID.
+- NFR-3: The service maps the app's card ID to the CMS's own card reference, and customers and API consumers refer to cards only by the app's card ID. The CMS reference never appears in any response; this rule is the author's decision, drawn from the brief's expectation that card details stay protected, not a stated requirement of the brief.
 - NFR-4: Money amounts are exact everywhere they are accepted, stored, compared and shown; no step introduces rounding error.
 - NFR-5: This work does not change the behavior of existing shared Cards APIs.
-- NFR-6: The service stays responsive when the CMS takes up to 3 seconds per call or does not answer: every request ends in a defined outcome (one of the three change outcomes, a view result as described in FR-5, or a refusal message) rather than an open-ended wait.
+- NFR-6: The service stays responsive however slowly the CMS answers, including when it does not answer at all: every request ends in a defined outcome (one of the three change outcomes, a view result as described in FR-5, or a refusal message) rather than an open-ended wait.
 
 ## Acceptance criteria
 - AC-1: Given a customer owns a card whose confirmed status is active, when they view it, then they see its status and the online, overseas, ATM and per-transaction limit settings the CMS has confirmed.
@@ -156,6 +156,7 @@ Non-functional
 - The automated tests show every change with an unknown outcome resolved by reading back from the CMS before any further change to that card other than a lock is accepted, with no duplicate change sent.
 
 ## Open questions
+- Sign-off on the assumptions A-1 to A-6; this build proceeds on them until the Product Owner confirms or corrects them. (Product Owner)
 - Customer wording for each of the three change outcomes and for a delayed change, and whether showing a lock as accepted but not yet in effect is acceptable when customers may expect a lock to take effect instantly. (Product Owner)
 - What a lock does not block, such as recurring or scheduled charges, and how the lock description should say so. (Product Owner)
 - Whether the real CMS accepts spending-controls changes while a card is locked and keeps them through the lock, so they apply once the card is unlocked (assumption A-4). (Product Owner)
