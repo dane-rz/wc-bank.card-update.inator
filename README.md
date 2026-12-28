@@ -6,7 +6,7 @@ The full reasoning is in the [PRD](docs/prd/0001-card-lock-and-spending-controls
 
 ## Run it and run the tests
 
-Requires Node.js 22.12 or later.
+Requires Node.js 22.18 or later.
 
 ```sh
 npm install                  # dependencies are pinned exactly
